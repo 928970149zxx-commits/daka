@@ -1,0 +1,721 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>学习打卡 · Google 登录 + 云同步</title>
+<style>
+:root{
+  --bg:#f6f8fb; --card:#ffffff; --text:#1f2d3d; --muted:#637283; --border:#e5e7eb;
+  --primary:#1677ff; --success:#22c55e; --danger:#ef4444;
+  --shadow:0 6px 24px rgba(0,0,0,.08);
+  --blue:#1677ff; --green:#22c55e; --orange:#f59e0b; --gray:#6b7280;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.6 system-ui,-apple-system,Segoe UI,Roboto,"PingFang SC",Arial;background:var(--bg);color:var(--text)}
+.container{max-width:1400px;margin:0 auto;padding:16px 20px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow)}
+.card .head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)}
+.card .body{padding:14px 16px}
+h1{margin:0;font-size:20px}
+.btn{border:1px solid var(--border);background:#fff;padding:9px 12px;border-radius:8px;cursor:pointer;white-space:nowrap}
+.btn.primary{background:var(--primary);color:#fff;border-color:var(--primary)}
+.btn.danger{color:#b91c1c;border-color:#fecaca}
+select,input,textarea{border:1px solid var(--border);border-radius:8px;padding:8px 10px;width:100%}
+textarea{min-height:96px;resize:vertical}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
+.toolbar > *{flex:0 0 auto}
+.toolbar select{max-width:220px}
+.weekbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px}
+.wbtn{border:1px solid var(--border);background:#fff;border-radius:999px;padding:6px 10px;cursor:pointer;white-space:nowrap}
+.wbtn.active{border-color:var(--primary);box-shadow:0 0 0 2px rgba(22,119,255,.15)}
+.wbtn.today{background:#eef2ff;border-color:#dbeafe}
+table{width:100%;border-collapse:separate;border-spacing:0}
+th,td{padding:10px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+th{text-align:left;font-size:12px;color:var(--muted)}
+.status{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;border:1px solid var(--border)}
+.status.done{color:#16a34a;background:#ecfdf5;border-color:#bbf7d0}
+.status.todo{color:#d97706;background:#fffbeb;border-color:#fde68a}
+.subject{display:inline-block;padding:6px 10px;border-radius:8px;color:#fff;font-weight:600}
+.subject.语文{background:var(--blue)}.subject.数学{background:var(--orange)}.subject.英语{background:var(--green)}.subject.其他{background:var(--gray)}
+.attachments{display:flex;gap:8px;flex-wrap:wrap}
+.pill{background:#fff;border:1px solid var(--border);border-radius:999px;padding:4px 8px;font-size:12px;white-space:nowrap}
+.thumb{max-width:120px;max-height:90px;border-radius:8px;display:block}
+.thumb-video{width:160px;height:90px;border-radius:8px;display:block}
+/* 纯 DIV 模态 */
+.modal-mask{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;z-index:1000}
+.modal{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;border:1px solid var(--border);border-radius:12px;display:none;z-index:1001;min-width:min(800px,92vw);max-width:92vw;max-height:90vh;overflow:auto}
+.modal .head{padding:12px 14px;border-bottom:1px solid var(--border);font-weight:700;display:flex;justify-content:space-between;align-items:center}
+.modal .body{padding:12px 14px}
+.modal .toolbar{display:flex;gap:8px;justify-content:flex-end;border-top:1px solid var(--border);padding:12px 14px}
+.hint{font-size:12px;color:var(--muted)}
+.badge{font-size:12px;color:#1677ff;background:#eff6ff;border:1px solid #dbeafe;border-radius:999px;padding:2px 8px}
+.weekgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:6px}
+.weekchip{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:6px 10px;white-space:nowrap}
+.weekchip input{margin:0}
+/* 视频预览浮层 */
+#videoModal .body{padding:0}
+#videoPlayer{width:min(80vw,960px);height:auto;max-height:80vh;border-radius:12px;display:block;background:#000}
+.close-x{border:none;background:transparent;font-size:20px;cursor:pointer;line-height:1}
+
+/* 图片预览浮层 */
+#imageModal .body{
+  padding:12px;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+}
+#imageViewer{
+  max-width:90vw;
+  max-height:80vh;
+  width:auto;
+  height:auto;
+  border-radius:12px;
+  display:block;
+  background:#000;
+}
+@media (max-width:900px){ .toolbar{flex-wrap:wrap} }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card" style="margin-bottom:12px">
+    <div class="head">
+      <h1>📚 学习打卡 <span class="badge">Google 登录 + 云同步</span></h1>
+      <div class="toolbar">
+        <button class="btn primary" onclick="openNew()">➕ 新增任务</button>
+        <button class="btn" onclick="openBulk()">批量新增</button>
+        <button class="btn" onclick="openFirebase()">Firebase</button>
+        <select id="filterStatus">
+          <option value="all">全部状态</option><option value="todo">未完成</option><option value="done">已完成</option>
+        </select>
+        <select id="sortBy">
+          <option value="created_desc">按创建时间（新→旧）</option>
+          <option value="created_asc">按创建时间（旧→新）</option>
+          <option value="subject_asc">按科目（A→Z）</option>
+          <option value="finish_asc">按完成日期（近→远）</option>
+          <option value="finish_desc">按完成日期（远→近）</option>
+        </select>
+      </div>
+    </div>
+    <div class="body">
+      <div class="weekbar" id="weekBar"></div>
+      <div style="border:1px solid var(--border);border-radius:10px">
+        <table>
+          <thead><tr>
+            <th>科目</th><th>任务</th><th>完成日期</th><th>积分</th><th>状态</th><th>附件</th><th>操作</th>
+          </tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+      <p class="hint">提示：登录 Google 后，任务与附件会同步到你账号下的 Firestore / Storage。视频点击会弹出浮层播放；图片缩略图点击查看原图。</p>
+    </div>
+  </div>
+</div>
+
+<!-- 遮罩 -->
+<div id="mask" class="modal-mask" onclick="closeAll()"></div>
+
+<!-- 新增/编辑 -->
+<div id="dlgNew" class="modal" role="dialog" aria-modal="true">
+  <div class="head" id="dlgTitle">新增任务 <button class="close-x" onclick="closeAll()">✕</button></div>
+  <div class="body">
+    <div class="row" style="display:flex;gap:8px">
+      <div style="flex:1"><label>标题</label><input id="n_title" type="text" placeholder="任务标题"></div>
+      <div style="flex:0 0 160px"><label>积分</label><input id="n_points" type="number" value="0"></div>
+    </div>
+    <label>详情</label><textarea id="n_desc"></textarea>
+    <div class="row" style="display:flex;gap:8px">
+      <div style="flex:1">
+        <label>科目</label>
+        <select id="n_subject">
+          <option>语文</option><option>英语</option><option>数学</option><option>其他</option>
+        </select>
+      </div>
+      <div style="flex:1">
+        <label>完成日期类型</label>
+        <select id="n_mode">
+          <option value="today">当日</option>
+          <option value="daily">每天</option>
+          <option value="weekly">每周（多选）</option>
+          <option value="fixed">固定（多选）</option>
+        </select>
+      </div>
+    </div>
+    <div id="n_week" style="display:none;margin-top:6px">
+      <label>每周选择</label>
+      <div id="n_weekChecks" class="weekgrid"></div>
+    </div>
+    <div id="n_fixed" style="display:none;margin-top:6px">
+      <label>固定日期（选择即加入）</label>
+      <input id="n_date" type="date"><div id="n_chips" style="margin-top:6px"></div>
+    </div>
+    <div style="margin-top:8px">
+      <label>附件（未登录时存本地；登录后直传云端）</label>
+      <input id="n_files" type="file" multiple accept="image/*,video/*,application/pdf,application/*" />
+      <div id="n_fileList" class="attachments" style="margin-top:6px"></div>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" onclick="closeAll()">取消</button>
+    <button class="btn primary" id="n_save">保存</button>
+  </div>
+</div>
+
+<!-- 批量新增 -->
+<div id="dlgBulk" class="modal" role="dialog" aria-modal="true">
+  <div class="head">批量新增（含日期识别） <button class="close-x" onclick="closeAll()">✕</button></div>
+  <div class="body">
+    <p class="hint" style="white-space:pre-line">
+输入格式：
+第一行是科目；下面每行：数字+标点+内容；可在末尾添加日期标签：
+【当日】/【每天】/【每周:一,三,五】/【日期:2025-11-01;11/05;11-06】
+    </p>
+    <textarea id="b_text" placeholder="语文
+1. 背诵课文【每天】
+2. 完成第3题【日期:2025-11-01;11-05】"></textarea>
+    <div class="row" id="b_defaults" style="margin-top:8px"></div>
+    <div id="b_preview" style="margin-top:8px"></div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" onclick="closeAll()">关闭</button>
+    <button class="btn" id="b_preview_btn">识别并预览</button>
+    <button class="btn primary" id="b_create" disabled>确认创建（0）</button>
+  </div>
+</div>
+
+<!-- Firebase 设置（含 Google 登录） -->
+<div id="dlgFb" class="modal" role="dialog" aria-modal="true">
+  <div class="head">Firebase 设置 <button class="close-x" onclick="closeAll()">✕</button></div>
+  <div class="body">
+    <label>Firebase 配置（JSON）</label>
+    <textarea id="fb_cfg" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","storageBucket":"...","appId":"..."}'></textarea>
+    <div class="row" style="display:flex;gap:8px;align-items:center">
+      <button class="btn" id="fb_connect">加载配置</button>
+      <button class="btn" id="fb_google">用 Google 登录</button>
+      <button class="btn" id="fb_anonymous">匿名登录</button>
+      <button class="btn" id="fb_signout">退出</button>
+      <div id="fb_status" class="hint" style="align-self:center">未连接</div>
+    </div>
+    <div class="row" style="display:flex;gap:8px;align-items:center;margin-top:8px">
+      <button class="btn" id="fb_migrate">批量上云（本地→云端）</button>
+      <span class="hint">把当前浏览器中的本地任务推送到你当前登录账号的云端。</span>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" onclick="closeAll()">关闭</button>
+  </div>
+</div>
+
+<!-- 视频预览浮层 -->
+<div id="videoMask" class="modal-mask" style="display:none"></div>
+<div id="videoModal" class="modal" role="dialog" aria-modal="true" style="display:none">
+  <div class="head">视频预览 <button class="close-x" onclick="closeVideo()">✕</button></div>
+  <div class="body">
+    <video id="videoPlayer" controls playsinline></video>
+  </div>
+  <div class="toolbar">
+    <button class="btn" onclick="closeVideo()">关闭</button>
+  </div>
+</div>
+
+<!-- 图片预览浮层 -->
+<div id="imageMask" class="modal-mask" style="display:none"></div>
+<div id="imageModal" class="modal" role="dialog" aria-modal="true" style="display:none">
+  <div class="head">图片预览 <button class="close-x" onclick="closeImage()">✕</button></div>
+  <div class="body">
+    <img id="imageViewer" alt="预览图片">
+  </div>
+  <div class="toolbar">
+    <button class="btn" onclick="closeImage()">关闭</button>
+  </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js"></script>
+
+<script>
+// ===== 工具与本地数据 =====
+const $ = (id)=>document.getElementById(id);
+const LS = 'study_tasks_google_v6';
+const tasks = JSON.parse(localStorage.getItem(LS)||'[]');
+const save = ()=>localStorage.setItem(LS, JSON.stringify(tasks));
+const uid = ()=>'t_'+Math.random().toString(36).slice(2,8)+Date.now().toString(36);
+const pad2 = (n)=>String(n).padStart(2,'0');
+const localISO = (d)=> `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+
+// IndexedDB 本地附件
+const DB='StudyAttachmentsLocal', STORE='files';
+const dbp=new Promise((res,rej)=>{const r=indexedDB.open(DB,1); r.onupgradeneeded=()=>{const db=r.result; const os=db.createObjectStore(STORE,{keyPath:'id'}); os.createIndex('taskId','taskId',{unique:false});}; r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);});
+async function idbAdd(rec){const db=await dbp; return new Promise((res,rej)=>{const tx=db.transaction(STORE,'readwrite'); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); tx.objectStore(STORE).add(rec);});}
+async function idbList(taskId){const db=await dbp; return new Promise((res,rej)=>{const tx=db.transaction(STORE,'readonly'); const idx=tx.objectStore(STORE).index('taskId'); const req=idx.getAll(IDBKeyRange.only(taskId)); req.onsuccess=()=>res(req.result||[]); req.onerror=()=>rej(req.error);});}
+async function idbDel(id){const db=await dbp; return new Promise((res,rej)=>{const tx=db.transaction(STORE,'readwrite'); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); tx.objectStore(STORE).delete(id);});}
+
+// ===== 周视图&渲染 =====
+let selectedDate=null;
+function subjectBadge(s){return `<span class="subject ${s}">${s}</span>`}
+function finishKey(t){
+  if(t.finishMode==='today') return '1-'+localISO(new Date());
+  if(t.finishMode==='daily') return '2-0000-00-00';
+  if(t.finishMode==='weekly') return '3-';
+  if(t.finishMode==='fixed'){const arr=(t.finishDates||[]); return '4-'+(arr.length?arr.slice().sort()[0]:'9999-12-31');}
+  return '9-';
+}
+function matchesDate(t, iso){
+  if(!iso) return true;
+  const d=new Date(iso+'T00:00:00'); const dow=((d.getDay()+6)%7)+1;
+  const todayIso=localISO(new Date());
+  if(t.finishMode==='today') return iso===todayIso;
+  if(t.finishMode==='daily') return true;
+  if(t.finishMode==='weekly') return Array.isArray(t.finishDays)&&t.finishDays.includes(dow);
+  if(t.finishMode==='fixed') return Array.isArray(t.finishDates)&&t.finishDates.includes(iso);
+  return true;
+}
+function finishText(t){
+  if(t.finishMode==='today') return '当日';
+  if(t.finishMode==='daily') return '每天';
+  if(t.finishMode==='weekly') return '每周 '+(t.finishDays||[]).map(i=>['一','二','三','四','五','六','日'][i-1]).join('、');
+  if(t.finishMode==='fixed'){const a=t.finishDates||[]; return '固定 '+(a.slice(0,3).join('、'))+(a.length>3?' …':'');}
+  return '—';
+}
+
+// 视频浮层
+function openVideo(url){
+  const mask=$('videoMask'), dlg=$('videoModal'), player=$('videoPlayer');
+  player.src=url; player.currentTime=0; player.play().catch(()=>{});
+  mask.style.display='block'; dlg.style.display='block';
+}
+function closeVideo(){
+  const mask=$('videoMask'), dlg=$('videoModal'), player=$('videoPlayer');
+  player.pause(); player.removeAttribute('src'); player.load();
+  mask.style.display='none'; dlg.style.display='none';
+}
+$('videoMask').addEventListener('click', closeVideo);
+
+// 图片浮层
+function openImage(url){
+  const mask=$('imageMask'), dlg=$('imageModal'), img=$('imageViewer');
+  img.src = url;
+  mask.style.display = 'block';
+  dlg.style.display = 'block';
+}
+function closeImage(){
+  const mask=$('imageMask'), dlg=$('imageModal'), img=$('imageViewer');
+  img.removeAttribute('src');
+  mask.style.display = 'none';
+  dlg.style.display = 'none';
+}
+$('imageMask').addEventListener('click', closeImage);
+
+
+// 渲染附件单元格
+async function renderCellFiles(t){
+  const cf = Array.isArray(t.cloudFiles)? t.cloudFiles : [];
+  let html='';
+  function itemFor(url, name, type){
+    const low=(type||'').toLowerCase();
+    if(low.startsWith('image/')){
+      const safeUrl = url.replace(/'/g,"\\'");
+      return `<button class="pill" onclick="openImage('${safeUrl}')" title="${name}" style="padding:0;border-radius:12px">
+                <img class="thumb" src="${url}" alt="${name}">
+              </button>`;
+    }else if(low.startsWith('video/')){
+      const safeUrl = url.replace(/'/g,"\\'");
+      return `<button class="pill" onclick="openVideo('${safeUrl}')" title="${name}" style="padding:0;border-radius:12px">
+                <video class="thumb-video" src="${url}" preload="metadata" muted></video>
+              </button>`;
+    }else if(low==='application/pdf'){
+      return `<a class="pill" href="${url}" target="_blank">PDF：${name}</a>`;
+    }else{
+      return `<a class="pill" href="${url}" target="_blank">📎 ${name}</a>`;
+    }
+  }
+  if(cf.length){
+    html = cf.map(f=>itemFor(f.url, f.name, f.type)).join('');
+  }else{
+    const local = await idbList(t.id);
+    html = local.length ? local.map(f=>{
+      const url=URL.createObjectURL(f.data);
+      return itemFor(url, f.name, f.type);
+    }).join('') : '<span class="hint">暂无附件</span>';
+  }
+  return html;
+}
+
+async function render(){
+  const tbody=$('tbody'); tbody.innerHTML='';
+  let list=[...tasks];
+  const fs=$('filterStatus').value;
+  list=list.filter(t=> fs==='all' ? true : (fs==='todo'? !t.completedAt : !!t.completedAt));
+  if(selectedDate) list=list.filter(t=>matchesDate(t, selectedDate));
+  const sortBy=$('sortBy').value;
+  if(sortBy==='created_asc') list.sort((a,b)=>a.createdAt-b.createdAt);
+  if(sortBy==='created_desc') list.sort((a,b)=>b.createdAt-a.createdAt);
+  if(sortBy==='subject_asc') list.sort((a,b)=>(a.subject||'').localeCompare(b.subject||''));
+  if(sortBy==='finish_asc') list.sort((a,b)=>finishKey(a).localeCompare(finishKey(b)));
+  if(sortBy==='finish_desc') list.sort((a,b)=>finishKey(b).localeCompare(finishKey(a)));
+  for(const t of list){
+    const tr=document.createElement('tr');
+    const filesHtml = await renderCellFiles(t);
+    tr.innerHTML=`
+      <td>${subjectBadge(t.subject||'其他')}</td>
+      <td><div style="font-weight:700">${t.title||'（未命名）'}</div>${t.desc?`<div class='hint'>${t.desc}</div>`:''}</td>
+      <td>${finishText(t)}</td>
+      <td>${t.points||0}</td>
+      <td><span class="status ${t.completedAt?'done':'todo'}">${t.completedAt?'已完成':'未完成'}</span></td>
+      <td><div class="attachments">${filesHtml}</div></td>
+      <td>
+        <button class="btn" onclick="toggleDone('${t.id}')">${t.completedAt?'撤销':'完成'}</button>
+        <button class="btn" onclick="openEdit('${t.id}')">编辑</button>
+        <button class="btn danger" onclick="delTask('${t.id}')">删除</button>
+      </td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+// 周视图
+(function buildWeekBar(){
+  const bar=$('weekBar'); bar.innerHTML='';
+  const now=new Date(); const wd=(now.getDay()+6)%7; const monday=new Date(now); monday.setDate(now.getDate()-wd);
+  const btnAll=document.createElement('button'); btnAll.className='wbtn'; btnAll.textContent='全部';
+  btnAll.onclick=()=>{selectedDate=null; bar.querySelectorAll('.wbtn').forEach(b=>b.classList.remove('active')); render();};
+  bar.appendChild(btnAll);
+  for(let i=0;i<7;i++){
+    const d=new Date(monday); d.setDate(monday.getDate()+i);
+    const btn=document.createElement('button'); btn.className='wbtn'+(localISO(d)===localISO(now)?' today':'');
+    btn.innerHTML=['周一','周二','周三','周四','周五','周六','周日'][i]+' '+(d.getMonth()+1)+'/'+d.getDate();
+    btn.dataset.date=localISO(d);
+    btn.onclick=()=>{ selectedDate=btn.dataset.date; bar.querySelectorAll('.wbtn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); render(); };
+    bar.appendChild(btn);
+  }
+})();
+
+// 列表操作
+function toggleDone(id){const t=tasks.find(x=>x.id===id); if(!t)return; t.completedAt=t.completedAt?null:Date.now(); save(); cloud.upsert(t); render();}
+async function delTask(id){
+  if(!confirm('确定删除该任务及其附件？')) return;
+  const i=tasks.findIndex(x=>x.id===id); if(i>=0){
+    const t=tasks[i]; tasks.splice(i,1); save(); await cloud.remove(t); render();
+  }
+}
+
+// 模态控制
+function openModal(id){$('mask').style.display='block';$(id).style.display='block';}
+function closeAll(){ $('mask').style.display='none'; ['dlgNew','dlgBulk','dlgFb'].forEach(id=>$(id).style.display='none'); }
+
+// 新增/编辑
+function buildWeekChecks(container, selected){
+  container.innerHTML='';
+  const L=['一','二','三','四','五','六','日'];
+  for(let i=1;i<=7;i++){
+    const wrap=document.createElement('label');
+    wrap.className='weekchip';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.value=i; cb.checked=selected&&selected.includes(i);
+    const txt=document.createTextNode(' 周'+L[i-1]);
+    wrap.appendChild(cb); wrap.appendChild(txt);
+    container.appendChild(wrap);
+  }
+}
+let editingId=null, n_fixedDates=[];
+async function fillFilesList(task){
+  const list=$('n_fileList'); list.innerHTML='';
+  const cf = Array.isArray(task.cloudFiles)? task.cloudFiles : [];
+  for(const f of cf){
+    const item=document.createElement('div'); item.className='pill';
+    item.innerHTML=`云端：${f.name} <a href="${f.url}" target="_blank">预览</a> <button data-cdel="${f.url}">删除</button>`;
+    item.querySelector('[data-cdel]').onclick=async ()=>{ await cloud.deleteFile(task, f); render(); openEdit(task.id); };
+    list.appendChild(item);
+  }
+  const local = await idbList(task.id);
+  for(const f of local){
+    const url=URL.createObjectURL(f.data);
+    const item=document.createElement('div'); item.className='pill';
+    item.innerHTML=`本地：${f.name} <a href="${url}" target="_blank">预览</a> <button data-ldel="${f.id}">删除</button>`;
+    item.querySelector('[data-ldel]').onclick=async ()=>{ await idbDel(f.id); render(); openEdit(task.id); };
+    list.appendChild(item);
+  }
+  if(!cf.length && !local.length) list.innerHTML='<span class="hint">暂无附件</span>';
+}
+function openNew(){
+  editingId=null; $('dlgTitle').textContent='新增任务';
+  $('n_title').value=''; $('n_points').value='0'; $('n_desc').value=''; $('n_subject').value='语文';
+  $('n_mode').value='today'; $('n_week').style.display='none'; $('n_fixed').style.display='none';
+  n_fixedDates=[]; $('n_chips').innerHTML='<span class="hint">未选择</span>'; $('n_date').value=''; $('n_files').value='';
+  buildWeekChecks($('n_weekChecks'), []); $('n_fileList').innerHTML='<span class="hint">暂无附件</span>';
+  openModal('dlgNew');
+}
+async function openEdit(id){
+  const t=tasks.find(x=>x.id===id); if(!t) return;
+  editingId=id; $('dlgTitle').textContent='编辑任务';
+  $('n_title').value=t.title||''; $('n_points').value=t.points||0; $('n_desc').value=t.desc||''; $('n_subject').value=t.subject||'语文';
+  $('n_mode').value=t.finishMode||'today';
+  $('n_week').style.display=$('n_mode').value==='weekly'?'block':'none';
+  $('n_fixed').style.display=$('n_mode').value==='fixed'?'block':'none';
+  buildWeekChecks($('n_weekChecks'), t.finishDays||[]);
+  n_fixedDates = Array.isArray(t.finishDates)? [...t.finishDates] : [];
+  $('n_chips').innerHTML = n_fixedDates.length? n_fixedDates.map(d=>`<span class="pill">${d}</span>`).join(' ') : '<span class="hint">未选择</span>';
+  $('n_files').value='';
+  await fillFilesList(t);
+  openModal('dlgNew');
+}
+window.openNew=openNew; window.openEdit=openEdit;
+
+$('n_mode').addEventListener('change', ()=>{
+  $('n_week').style.display=$('n_mode').value==='weekly'?'block':'none';
+  $('n_fixed').style.display=$('n_mode').value==='fixed'?'block':'none';
+});
+$('n_date').addEventListener('change', ()=>{
+  const v=$('n_date').value; if(!v) return;
+  if(!n_fixedDates.includes(v)) n_fixedDates.push(v);
+  $('n_chips').innerHTML = n_fixedDates.map(d=>`<span class="pill">${d}</span>`).join(' ');
+  $('n_date').value='';
+});
+$('n_save').addEventListener('click', async ()=>{
+  const title = $('n_title').value.trim(); if(!title) return alert('请填写标题');
+  const mode = $('n_mode').value;
+  let finishDays=null, finishDates=[];
+  if(mode==='weekly'){
+    finishDays = Array.from($('n_weekChecks').querySelectorAll('input:checked')).map(el=>Number(el.value));
+    if(!finishDays.length) return alert('请选择每周的日子');
+  }else if(mode==='fixed'){
+    if(!n_fixedDates.length) return alert('请选择至少一个固定日期');
+    finishDates=[...n_fixedDates];
+  }
+  if(editingId){
+    const t=tasks.find(x=>x.id===editingId);
+    t.title=title; t.points=Number($('n_points').value||0); t.desc=$('n_desc').value.trim();
+    t.subject=$('n_subject').value; t.finishMode=mode; t.finishDays=finishDays; t.finishDates=finishDates; t.updatedAt=Date.now();
+    save(); await cloud.upsert(t);
+  }else{
+    const id=uid();
+    const t={ id, title, desc:$('n_desc').value.trim(), subject:$('n_subject').value, points:Number($('n_points').value||0),
+      finishMode:mode, finishDays, finishDates, cloudFiles:[], createdAt:Date.now(), updatedAt:Date.now(), completedAt:null };
+    tasks.push(t); save(); await cloud.upsert(t); editingId=id;
+  }
+  const files=$('n_files').files;
+  if(files && files.length && editingId){
+    const t=tasks.find(x=>x.id===editingId);
+    if(cloud.enabled && cloud.uid){
+      for(const f of files){ await cloud.uploadFile(t, f); }
+      save(); await cloud.upsert(t);
+    }else{
+      for(const f of files){
+        const buf=await f.arrayBuffer();
+        await idbAdd({ id:uid(), taskId: editingId, name:f.name, type:f.type, size:f.size, data:new Blob([buf], {type:f.type}), addedAt:Date.now() });
+      }
+    }
+  }
+  render(); closeAll();
+});
+
+// 批量新增（保留核心逻辑）
+function openBulk(){ $('b_text').focus(); $('b_preview').innerHTML=''; $('b_create').disabled=true; $('b_create').textContent='确认创建（0）'; $('b_defaults').innerHTML=''; openModal('dlgBulk'); }
+window.openBulk=openBulk;
+function normDay(ch){return ({'一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'日':7}[ch]||null);}
+function parseDateToken(str){
+  str=str.trim(); if(!str) return null;
+  str=str.replace(/[年\/\.]/g,'-').replace(/月/g,'-').replace(/日/g,'');
+  const m=str.match(/^(\d{1,2})-(\d{1,2})$/); const now=new Date();
+  if(m) str=now.getFullYear()+'-'+String(m[1]).padStart(2,'0')+'-'+String(m[2]).padStart(2,'0');
+  const m2=str.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(m2){ const dt=new Date(+m2[1], +m2[2]-1, +m2[3]); if(!isNaN(+dt)) return localISO(dt); }
+  const dt=new Date(str); if(!isNaN(+dt)) return localISO(dt);
+  return null;
+}
+function parseBulk(text){
+  const lines=text.split(/\n+/).map(s=>s.trim()); const groups=[]; let cur=null;
+  const itemRe=/^\s*(\d+)\s*[.,、]\s*(.+)$/; const subjMax=50;
+  const reToday=/【\s*当日\s*】/; const reDaily=/【\s*每天\s*】/;
+  const reWeekly=/【\s*每周\s*[:：]\s*([一二三四五六日天,，\s]+)\s*】/;
+  const reDates=/【\s*(?:日期|固定)\s*[:：]\s*([^】]+)】/;
+  for(const raw0 of lines){
+    const raw=raw0.trim(); if(!raw) continue;
+    const m=raw.match(itemRe);
+    if(m){
+      let content=m[2].trim(), mode='today', days=null, dates=[];
+      const w=content.match(reWeekly), d=content.match(reDates), t=content.match(reToday), dy=content.match(reDaily);
+      if(w){ mode='weekly'; const arr=w[1].replace(/\s+/g,'').split(/[，,]/).filter(Boolean);
+        const dd=[]; for(const token of arr){ for(const ch of token){ const n=normDay(ch); if(n && !dd.includes(n)) dd.push(n);} }
+        days=dd.sort((a,b)=>a-b); content=content.replace(reWeekly,'').trim();
+      }else if(d){ mode='fixed'; const parts=d[1].split(/[，,;；\s]+/).filter(Boolean); for(const p of parts){ const iso=parseDateToken(p); if(iso && !dates.includes(iso)) dates.push(iso);} content=content.replace(reDates,'').trim();
+      }else if(dy){ mode='daily'; content=content.replace(reDaily,'').trim();
+      }else if(t){ mode='today'; content=content.replace(reToday,'').trim(); }
+      if(!cur){ cur={subject:'其他', items:[]}; groups.push(cur); }
+      cur.items.push({text:content, mode, days, dates});
+    }else{
+      cur={subject:raw.slice(0,subjMax), items:[]}; groups.push(cur);
+    }
+  }
+  return groups;
+}
+document.getElementById('b_preview_btn').addEventListener('click', ()=>{
+  const raw=document.getElementById('b_text').value.trim(); if(!raw) return alert('请粘贴文本');
+  const groups=parseBulk(raw).filter(g=>g.items.length);
+  const count=groups.reduce((s,g)=>s+g.items.length,0);
+  if(!count){ document.getElementById('b_preview').innerHTML='<div class="hint">未识别到任务</div>'; document.getElementById('b_create').disabled=true; document.getElementById('b_create').textContent='确认创建（0）'; return; }
+  const rows=[];
+  for(const g of groups){ for(const it of g.items){
+    let mt='当日'; if(it.mode==='daily') mt='每天'; if(it.mode==='weekly') mt='每周 '+(it.days||[]).join(','); if(it.mode==='fixed') mt='固定 '+(it.dates||[]).join('、');
+    rows.push(`<tr><td>${g.subject}</td><td>${it.text}</td><td>${mt}</td></tr>`);
+  }}
+  document.getElementById('b_preview').innerHTML = `<div class="hint">识别到 ${count} 条</div>
+  <table style="width:100%;border-collapse:collapse;margin-top:6px">
+    <thead><tr><th>科目</th><th>任务</th><th>完成日期</th></tr></thead>
+    <tbody>${rows.join('')}</tbody></table>`;
+  const btn=document.getElementById('b_create'); btn.disabled=false; btn.textContent='确认创建（'+count+'）';
+  window._bulk_cache=groups;
+});
+document.getElementById('b_create').addEventListener('click', async ()=>{
+  const groups=window._bulk_cache||[]; if(!groups.length) return;
+  let created=0;
+  for(const g of groups){
+    for(const it of g.items){
+      const t={ id:uid(), title:it.text, desc:'', subject:g.subject, points:0,
+        finishMode:(it.mode||'today'), finishDates:(it.dates||[]), finishDays:(it.days||null), cloudFiles:[], createdAt:Date.now(), updatedAt:Date.now(), completedAt:null };
+      tasks.push(t); await cloud.upsert(t); created++;
+    }
+  }
+  save(); render(); closeAll(); alert('已创建 '+created+' 条任务');
+});
+
+// ===== Firebase 同步（Google 登录 + 匿名登录） =====
+const cloud = {
+  app:null, auth:null, fs:null, st:null, uid:null, enabled:false, unsub:null,
+  async loadConfig(){
+    const txt = $('fb_cfg').value.trim();
+    if(!txt) throw new Error('请粘贴 Firebase 配置 JSON');
+    const cfg = JSON.parse(txt);
+    if(this.app) return cfg;
+    this.app = firebase.initializeApp(cfg);
+    this.auth = firebase.auth();
+    this.fs   = firebase.firestore();
+    this.st   = firebase.storage();
+    this.enabled = true;
+    localStorage.setItem('fb_cfg_json', JSON.stringify(cfg));
+    // 监听登录态
+    this.auth.onAuthStateChanged(user=>{
+      if(user){
+        this.uid = user.uid;
+        $('fb_status').textContent = (user.isAnonymous?'匿名':'已登录') + ' UID=' + user.uid + (user.email? (' ('+user.email+')') : '');
+        this.listen();
+      }else{
+        this.uid = null;
+        $('fb_status').textContent = '未登录';
+        if(this.unsub){ this.unsub(); this.unsub=null; }
+      }
+    });
+    return cfg;
+  },
+  async signInGoogle(){
+    await this.loadConfig();
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await this.auth.signInWithPopup(provider);
+  },
+  async signInAnonymous(){
+    await this.loadConfig();
+    await this.auth.signInAnonymously();
+  },
+  async signOut(){
+    if(!this.auth) return;
+    await this.auth.signOut();
+  },
+  listen(){
+    if(this.unsub) this.unsub();
+    if(!this.uid) return;
+    const col = this.fs.collection('users').doc(this.uid).collection('tasks');
+    this.unsub = col.onSnapshot(snap=>{
+      let changed=false;
+      snap.docChanges().forEach(ch=>{
+        const data = ch.doc.data();
+        if(ch.type==='removed'){
+          const idx=tasks.findIndex(t=>t.id===data.id);
+          if(idx>=0){ tasks.splice(idx,1); changed=true; }
+        }else{
+          const idx=tasks.findIndex(t=>t.id===data.id);
+          if(idx>=0){ tasks[idx] = {...tasks[idx], ...data}; }
+          else{ tasks.push(data); }
+          changed=true;
+        }
+      });
+      if(changed){ save(); render(); }
+    });
+  },
+  col(){ return this.fs.collection('users').doc(this.uid).collection('tasks'); },
+  async upsert(t){ if(!this.enabled || !this.uid) return; await this.col().doc(t.id).set({...t}, {merge:true}); },
+  async remove(t){
+    if(!this.enabled || !this.uid) return;
+    const files = Array.isArray(t.cloudFiles)? t.cloudFiles : [];
+    for(const f of files){ try{ await this.st.refFromURL(f.url).delete(); }catch(e){} }
+    await this.col().doc(t.id).delete();
+  },
+  async uploadFile(task, file){
+    if(!this.enabled || !this.uid) return;
+    const path = `users/${this.uid}/attachments/${task.id}/${Date.now()}-${file.name}`;
+    const ref = this.st.ref().child(path);
+    await ref.put(file);
+    const url = await ref.getDownloadURL();
+    const rec = { name:file.name, type:file.type, size:file.size, url, path };
+    task.cloudFiles = Array.isArray(task.cloudFiles)? task.cloudFiles : [];
+    task.cloudFiles.push(rec);
+    task.updatedAt = Date.now();
+    await this.upsert(task);
+  },
+  async deleteFile(task, rec){
+    if(!this.enabled || !this.uid) return;
+    try{ if(rec.path) await this.st.ref().child(rec.path).delete(); else if(rec.url) await this.st.refFromURL(rec.url).delete(); }catch(e){}
+    task.cloudFiles = (task.cloudFiles||[]).filter(x=>x.url!==rec.url);
+    task.updatedAt = Date.now();
+    await this.upsert(task);
+  },
+  async migrateLocalToCloud(){
+    if(!this.uid) return alert('请先登录');
+    for(const t of tasks){
+      await this.col().doc(t.id).set({...t}, {merge:true});
+      const local = await idbList(t.id);
+      for(const f of local){
+        try{
+          const blob = f.data; const file = new File([blob], f.name, {type:f.type});
+          await this.uploadFile(t, file);
+        }catch(e){}
+      }
+    }
+    save(); render();
+    alert('已将本地任务与附件尽可能上传至云端。');
+  }
+};
+
+function openFirebase(){
+  const saved = localStorage.getItem('fb_cfg_json');
+  $('fb_cfg').value = saved || '';
+  $('fb_status').textContent = cloud.uid ? ('已连接 UID=' + cloud.uid) : '未连接';
+  openModal('dlgFb');
+}
+document.getElementById('fb_connect').addEventListener('click', async ()=>{
+  try{ await cloud.loadConfig(); alert('配置已加载'); }catch(e){ alert('失败：'+e.message); }
+});
+document.getElementById('fb_google').addEventListener('click', async ()=>{
+  try{ await cloud.signInGoogle(); closeAll(); }catch(e){ alert('Google 登录失败：'+e.message); }
+});
+document.getElementById('fb_anonymous').addEventListener('click', async ()=>{
+  try{ await cloud.signInAnonymous(); closeAll(); }catch(e){ alert('匿名登录失败：'+e.message); }
+});
+document.getElementById('fb_signout').addEventListener('click', async ()=>{
+  try{ await cloud.signOut(); alert('已退出'); render(); }catch(e){ alert('退出失败：'+e.message); }
+});
+document.getElementById('fb_migrate').addEventListener('click', async ()=>{
+  try{ await cloud.migrateLocalToCloud(); }catch(e){ alert('迁移失败：'+e.message); }
+});
+
+// 自动加载配置（若已保存）
+(function(){
+  try{
+    const saved = localStorage.getItem('fb_cfg_json');
+    if(saved){ $('fb_cfg').value=saved; cloud.loadConfig().then(()=>render()).catch(()=>render()); }
+    else render();
+  }catch{ render(); }
+})();
+</script>
+</body>
+</html>
